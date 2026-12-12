@@ -1,4 +1,6 @@
 let token = sessionStorage.getItem("t"), db, tab = "orders";
+const API_BASE_URL = "https://gift.stride-events.net";
+const apiUrl = (path) => new URL(path, API_BASE_URL).href;
 const $ = (s) => document.querySelector(s);
 // Elements are built with textContent, so customer text can never run as code.
 function el(tag, props = {}, ...kids) {
@@ -8,7 +10,7 @@ function el(tag, props = {}, ...kids) {
 }
 const say = (t) => { $("#msg").textContent = t; setTimeout(() => ($("#msg").textContent = ""), 4000); };
 async function api(path, method = "GET", data) {
-  const r = await fetch(path, { method, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: data && JSON.stringify(data) });
+  const r = await fetch(apiUrl(path), { method, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: data && JSON.stringify(data) });
   if (r.status === 401 && path !== "/api/login") { sessionStorage.clear(); location.reload(); }
   if (!r.ok) throw new Error((await r.json()).error);
   return r;
@@ -80,7 +82,7 @@ const product = (p) => editor("products", p, p ? p.name : "Add a product", [
 const design = (d) => editor("designs", d, d ? `${d.theme}: ${d.text}` : "Add a design", [
   ["theme", "Theme", "text", d?.theme ?? "christmas"], ["text", "Default text", "text", d?.text ?? ""],
   ["color", "Text colour", "color", d?.color ?? "#c8102e"], ["image", "Artwork (transparent PNG)", "file"], ["active", "Show on website", "checkbox", d?.active ?? true],
-], d && el("img", { alt: "", style: "height:110px;width:110px;object-fit:contain", src: d.image ? "/files/" + d.image : "data:image/svg+xml;charset=utf-8," + encodeURIComponent(db.motifs[d.motif]) }));
+], d && el("img", { alt: "", style: "height:110px;width:110px;object-fit:contain", src: d.image ? apiUrl("/files/" + d.image) : "data:image/svg+xml;charset=utf-8," + encodeURIComponent(db.motifs[d.motif]) }));
 const font = (f) => editor("fonts", f, f ? f.family : "Add a font", [
   ["family", "Font name (a Google Font name, or your own)", "text", f?.family ?? ""], ["fontFile", "Font file (only if not on Google Fonts)", "file"], ["active", "Show on website", "checkbox", f?.active ?? true],
 ]);
