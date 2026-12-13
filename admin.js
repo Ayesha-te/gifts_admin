@@ -26,8 +26,8 @@ $("#login").onsubmit = run(async () => {
 async function load() {
   db = await (await api("/api/admin/data")).json();
   $("#login").hidden = true; $("#app").hidden = false;
-  $("nav").replaceChildren(...["orders", "products", "designs", "fonts"].map((t) => el("button", { textContent: `${t} (${db[t].length})`, onclick: () => { tab = t; load(); } })));
-  const cards = { orders: db.orders.map(order), products: [null, ...db.products].map(product), designs: [null, ...db.designs].map(design), fonts: [null, ...db.fonts].map(font) }[tab];
+  $("nav").replaceChildren(...["orders", "products", "items", "designs", "fonts"].map((t) => el("button", { textContent: `${t === "items" ? "catalog" : t} (${db[t].length})`, onclick: () => { tab = t; load(); } })));
+  const cards = { orders: db.orders.map(order), products: [null, ...db.products].map(product), designs: [null, ...db.designs].map(design), fonts: [null, ...db.fonts].map(font), items: tab === "items" ? catalog() : [] }[tab];
   $("main").replaceChildren(...cards);
   if (!cards.length) $("main").append(el("p", { textContent: "Nothing here yet." }));
 }
@@ -86,5 +86,40 @@ const design = (d) => editor("designs", d, d ? `${d.theme}: ${d.text}` : "Add a 
 const font = (f) => editor("fonts", f, f ? f.family : "Add a font", [
   ["family", "Font name (a Google Font name, or your own)", "text", f?.family ?? ""], ["fontFile", "Font file (only if not on Google Fonts)", "file"], ["active", "Show on website", "checkbox", f?.active ?? true],
 ]);
+
+// Ready-made product pictures, imported from the output folder: <product>/<theme>/<theme>_<number>.jpg
+let shown = "";
+function catalog() {
+  const picker = el("input", { type: "file", multiple: true, webkitdirectory: true });
+  const status = el("div", { textContent: "Choose the output folder. Importing again replaces pictures with the same name." });
+  picker.onchange = run(async () => {
+    const files = [...picker.files].filter((f) => /\.(jpe?g|png)$/i.test(f.name));
+    let done = 0; const failed = [];
+    picker.disabled = true;
+    for (const file of files) {
+      const [product, theme, name] = file.webkitRelativePath.split("/").slice(-3);
+      try {
+        await api("/api/admin/items/", "POST", { product, theme, number: name?.match(/(\d+)\.\w+$/)?.[1], image: await dataUrl(file) });
+        done++;
+      } catch (x) { failed.push(`${file.name}: ${x.message}`); }
+      status.textContent = `Uploaded ${done} of ${files.length}` + (failed.length ? `, ${failed.length} failed (${failed[0]})` : "");
+    }
+    picker.disabled = false;
+    if (!failed.length) await load();
+  });
+  const filter = el("select", { onchange: () => { shown = filter.value; load(); } },
+    el("option", { value: "", textContent: "Choose a product to view" }),
+    ...db.products.map((p) => el("option", { value: p.id, textContent: `${p.name} (${db.items.filter((i) => i.product === p.id).length})`, selected: p.id === shown })));
+  return [el("div", { className: "card" }, el("b", { textContent: "Import product pictures" }), picker, status, filter),
+    ...db.items.filter((i) => i.product === shown).map((i) => {
+      const box = el("input", { type: "checkbox", checked: i.active, onchange: run(async () => { await api("/api/admin/items/" + i.id, "PUT", { active: box.checked }); i.active = box.checked; say("Saved"); }) });
+      return el("div", { className: "card" }, el("img", { alt: "", loading: "lazy", src: apiUrl("/files/" + i.image) }),
+        el("b", { textContent: `${i.theme.replaceAll("_", " ")} ${i.number}` }), el("label", { textContent: "Show on website" }, box),
+        el("button", { textContent: "Delete", onclick: run(async () => {
+          if (!confirm("Delete this picture? This cannot be undone.")) return;
+          await api("/api/admin/items/" + i.id, "DELETE"); await load();
+        }) }));
+    })];
+}
 
 if (token) load().catch(() => {});
